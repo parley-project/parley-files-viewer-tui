@@ -32,6 +32,7 @@ import java.util.List;
 
 import us.bringardner.parley.files.FileSource;
 import us.bringardner.parley.files.FileSourceCopy;
+import us.bringardner.parley.files.FileSourceReplace;
 import us.bringardner.parley.files.lock.FileSourceLock;
 
 /**
@@ -204,43 +205,7 @@ public final class EditSession implements AutoCloseable {
 	}
 
 	private void write() throws IOException {
-		FileSource from = FileOps.fromLocalFile(localFile);
-		FileSource parent = file.getParentFile();
-		if( existedAtStart && file.exists() && parent != null && file.getCapabilities().atomicReplace() ) {
-			FileSource temp = parent.getChild("."+file.getName()+".edit-"+Long.toHexString(System.nanoTime()));
-			boolean done = false;
-			try {
-				FileSourceCopy.copy(from, temp);
-				copyAccess(file, temp);
-				done = temp.renameTo(file, true);
-				if( !done ) {
-					throw new IOException("could not replace "+file.getName());
-				}
-			} finally {
-				if( !done ) {
-					temp.delete();
-				}
-			}
-			return;
-		}
-		FileSourceCopy.copy(from, file);
-	}
-
-	/** the new file gets the old one's permissions, as far as the file system can say and set them */
-	private static void copyAccess(FileSource from, FileSource to) {
-		try {
-			to.setOwnerReadable(from.canOwnerRead());
-			to.setOwnerWritable(from.canOwnerWrite());
-			to.setOwnerExecutable(from.canOwnerExecute());
-			to.setGroupReadable(from.canGroupRead());
-			to.setGroupWritable(from.canGroupWrite());
-			to.setGroupExecutable(from.canGroupExecute());
-			to.setOtherReadable(from.canOtherRead());
-			to.setOtherWritable(from.canOtherWrite());
-			to.setOtherExecutable(from.canOtherExecute());
-		} catch( IOException | RuntimeException e ) {
-			// a file system with no permissions to copy
-		}
+		FileSourceReplace.replace(file, FileOps.fromLocalFile(localFile));
 	}
 
 	/**

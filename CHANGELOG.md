@@ -17,7 +17,7 @@
   `EditSession.LockedException` if another process holds a lock. Where the file system replaces a
   file in one step (`atomicReplace()`) the copy goes to a hidden file beside it and is renamed over
   it, with the old permissions, so a failure never leaves a half-written file; otherwise it is
-  written in place.
+  written in place. This is parley-files' `FileSourceReplace` (branch atomic-replace), shared with Scribe.
 - **Size limit** on a remote file copied here to edit: 64 MiB, or `-Dparley.files.viewer.edit.maxBytes`.
   A local file is edited in place and has no limit.
 
