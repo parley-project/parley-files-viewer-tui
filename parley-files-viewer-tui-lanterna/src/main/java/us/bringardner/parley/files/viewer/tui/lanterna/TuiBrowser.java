@@ -507,10 +507,14 @@ public class TuiBrowser {
 				if( session.isRemoteChanged() && !confirm("Changed elsewhere",
 						file.getName()+" was changed on "+file.getFileSourceFactory().getTypeId()
 						+" while you edited it.\nReplace it with your version?")) {
-					setStatus("Your edit of "+file.getName()+" was not saved");
+					setStatus("Your edit of "+file.getName()+" was not saved; your edited copy is kept in "+session.keepCopy());
 				} else {
-					session.writeBack();
-					setStatus("Saved "+file.getName()+" to "+FileOps.describe(file.getFileSourceFactory()));
+					try {
+						session.writeBack();
+						setStatus("Saved "+file.getName()+" to "+FileOps.describe(file.getFileSourceFactory()));
+					} catch (IOException ex) {
+						error("Can't save "+file.getName()+"; your edited copy is kept in "+session.keepCopy(), ex);
+					}
 				}
 			}
 		} catch (IOException ex) {

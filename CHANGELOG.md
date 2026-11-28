@@ -9,6 +9,18 @@
   the pane is sorted by, ▲ (low to high) or ▼ (high to low), and the header line says `reversed`.
   `f sort` is on the key bar (last, so it shows on wide terminals).
 
+### Fixed (2026-11-27: edit keeps what was typed)
+
+- **`edit` no longer loses the edited copy.** When a remote file's edited copy can't be saved (the
+  copy back fails, or you answer no to replacing a file that changed on the server), the temporary
+  copy is kept and its path is shown. `EditSession.keepCopy()` makes `close()` leave it; the
+  terminal browser and the Lanterna browser use it too.
+- **A changed file is told by its content.** `EditSession.isRemoteChanged()` compares
+  `contentLastModified()` and `contentLength()` (what a symbolic link leads to), not the link's
+  own `lastModified()` and `length()`, and notices the file removed, or made, while you edited.
+- **A file that doesn't exist** is no longer made empty before the editor starts: saving it, even
+  empty, is what makes it. `edit` of a new local file no longer fails with a "no such file" error.
+
 ### Changed
 
 - **Built into fsh.** fsh now depends on `parley-files-viewer-tui` and has `browse` (this

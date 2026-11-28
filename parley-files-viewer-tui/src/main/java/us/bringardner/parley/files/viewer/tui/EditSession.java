@@ -44,17 +44,22 @@ public final class EditSession implements AutoCloseable {
 	private final FileSource file;
 	private final File localFile;
 	private final File tempDir;
+	/** null when the file didn't exist when the session started: the editor creates it when it saves */
 	private final byte[] startHash;
+	private final boolean existedAtStart;
 	private final long remoteModified;
 	private final long remoteLength;
+	private boolean kept;
 
 	private EditSession(FileSource file, File localFile, File tempDir) throws IOException {
 		this.file = file;
 		this.localFile = localFile;
 		this.tempDir = tempDir;
-		this.startHash = hash(localFile);
-		this.remoteModified = tempDir == null ? 0 : file.lastModified();
-		this.remoteLength = tempDir == null ? 0 : file.length();
+		this.startHash = localFile.exists() ? hash(localFile) : null;
+		this.existedAtStart = file.exists();
+		// the content's own time and length, so a symbolic link is judged by what it leads to
+		this.remoteModified = tempDir == null || !existedAtStart ? 0 : file.contentLastModified();
+		this.remoteLength = tempDir == null || !existedAtStart ? 0 : file.contentLength();
 	}
 
 	/** Start editing file: stages it locally if it isn't local already. */
@@ -67,12 +72,18 @@ public final class EditSession implements AutoCloseable {
 		}
 		File dir = Files.createTempDirectory("parley-edit").toFile();
 		File local = new File(dir, file.getName());
-		if( file.exists()) {
-			FileSourceCopy.copy(file, FileOps.fromLocalFile(local));
-		} else if( !local.createNewFile()) {
-			throw new IOException("Can't create "+local);
+		try {
+			if( file.exists()) {
+				FileSourceCopy.copy(file, FileOps.fromLocalFile(local));
+			}
+			// (a file that doesn't exist is not made here: the editor makes it when it saves, so
+			// saving an empty file is a change too)
+			return new EditSession(file, local, dir);
+		} catch (IOException | RuntimeException e) {
+			local.delete();
+			dir.delete();
+			throw e;
 		}
-		return new EditSession(file, local, dir);
 	}
 
 	public FileSource getFile() {
@@ -89,14 +100,30 @@ public final class EditSession implements AutoCloseable {
 		return tempDir != null;
 	}
 
-	/** True if the local copy's content is different from when the session started. */
+	/**
+	 * True if the local copy's content is different from when the session started. For a file
+	 * that didn't exist, true once the editor has saved it, even if it saved nothing in it.
+	 */
 	public boolean isChanged() throws IOException {
-		return !Arrays.equals(startHash, hash(localFile));
+		if( !localFile.exists()) {
+			return false;
+		}
+		return startHash == null || !Arrays.equals(startHash, hash(localFile));
 	}
 
-	/** True if the remote file was changed by someone else since it was copied here. */
+	/**
+	 * True if the remote file was changed by someone else since it was copied here: a different
+	 * content time or length (of what a link leads to), or it was removed or, if it didn't exist,
+	 * made.
+	 */
 	public boolean isRemoteChanged() throws IOException {
-		return isRemote() && (file.lastModified() != remoteModified || file.length() != remoteLength);
+		if( !isRemote()) {
+			return false;
+		}
+		if( file.exists() != existedAtStart) {
+			return true;
+		}
+		return existedAtStart && (file.contentLastModified() != remoteModified || file.contentLength() != remoteLength);
 	}
 
 	/** Copy the edited file back over the remote one. Nothing to do for a local file. */
@@ -106,10 +133,21 @@ public final class EditSession implements AutoCloseable {
 		}
 	}
 
-	/** Remove the temporary copy, if there is one. */
+	/**
+	 * Keep the edited copy: close() leaves it where it is. For when it could not be saved (the
+	 * editor failed, the copy back failed, or the person chose not to replace a file that changed
+	 * on the server), so what was typed is not lost.
+	 * @return the file that holds it (the local file itself if nothing was staged)
+	 */
+	public File keepCopy() {
+		kept = true;
+		return localFile;
+	}
+
+	/** Remove the temporary copy, if there is one and it wasn't kept ({@link #keepCopy()}). */
 	@Override
 	public void close() {
-		if( tempDir != null ) {
+		if( tempDir != null && !kept ) {
 			File[] kids = tempDir.listFiles();
 			if( kids != null ) {
 				for(File kid : kids) {

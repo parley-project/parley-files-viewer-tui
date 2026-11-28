@@ -446,7 +446,7 @@ public class TermBrowser implements Tui.App {
 						session.writeBack();
 						setStatus("Saved "+file.getName()+" to "+FileOps.describe(file.getFileSourceFactory()));
 					} catch (IOException ex) {
-						error("Can't save "+file.getName(), ex);
+						error("Can't save "+file.getName()+"; your edited copy is kept in "+session.keepCopy(), ex);
 					} finally {
 						session.close();
 					}
@@ -456,7 +456,7 @@ public class TermBrowser implements Tui.App {
 					dialogs.open(new Dialog.Confirm("Changed elsewhere", file.getName()+" was changed on "
 							+file.getFileSourceFactory().getTypeId()+" while you edited it. Replace it with your version?",
 							save, ()->{
-								setStatus("Your edit of "+file.getName()+" was not saved");
+								setStatus("Your edit of "+file.getName()+" was not saved; your edited copy is kept in "+session.keepCopy());
 								session.close();
 							}));
 				} else {
