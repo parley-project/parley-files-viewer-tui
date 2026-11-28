@@ -9,6 +9,30 @@
   the pane is sorted by, ▲ (low to high) or ▼ (high to low), and the header line says `reversed`.
   `f sort` is on the key bar (last, so it shows on wide terminals).
 
+### Added (2026-11-28: safer save for edit)
+
+- **`EditSession.writeBack(boolean force)`** of a remote file: locks it (`tryLock(false)`) for the
+  moment of saving, checks it again under the lock and throws `EditSession.RemoteChangedException`
+  if it changed (unless `force`, which the browsers pass after you answer yes to "Replace it?"),
+  `EditSession.LockedException` if another process holds a lock. Where the file system replaces a
+  file in one step (`atomicReplace()`) the copy goes to a hidden file beside it and is renamed over
+  it, with the old permissions, so a failure never leaves a half-written file; otherwise it is
+  written in place. This is parley-files' `FileSourceReplace` (branch atomic-replace), shared with Scribe.
+- **Size limit** on a remote file copied here to edit: 64 MiB, or `-Dparley.files.viewer.edit.maxBytes`.
+  A local file is edited in place and has no limit.
+
+### Fixed (2026-11-27: edit keeps what was typed)
+
+- **`edit` no longer loses the edited copy.** When a remote file's edited copy can't be saved (the
+  copy back fails, or you answer no to replacing a file that changed on the server), the temporary
+  copy is kept and its path is shown. `EditSession.keepCopy()` makes `close()` leave it; the
+  terminal browser and the Lanterna browser use it too.
+- **A changed file is told by its content.** `EditSession.isRemoteChanged()` compares
+  `contentLastModified()` and `contentLength()` (what a symbolic link leads to), not the link's
+  own `lastModified()` and `length()`, and notices the file removed, or made, while you edited.
+- **A file that doesn't exist** is no longer made empty before the editor starts: saving it, even
+  empty, is what makes it. `edit` of a new local file no longer fails with a "no such file" error.
+
 ### Changed
 
 - **Built into fsh.** fsh now depends on `parley-files-viewer-tui` and has `browse` (this

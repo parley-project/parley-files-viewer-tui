@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import us.bringardner.parley.files.FileSource;
+import us.bringardner.parley.files.lock.FileSourceLock;
 import us.bringardner.parley.files.memory.MemoryFileSourceFactory;
 
 /** The screen-free parts: copy, move, search, delete, edit staging and preview. */
@@ -298,6 +300,176 @@ public class JobsTest {
 			session.writeBack();
 		}
 		assertEquals("one\ntwo\n", read(remote));
+	}
+
+	private static MemoryFileSourceFactory memory() throws IOException {
+		MemoryFileSourceFactory ret = new MemoryFileSourceFactory();
+		ret.connect();
+		return ret;
+	}
+
+	private static void deleteQuietly(File dir) {
+		File[] kids = dir.listFiles();
+		if( kids != null ) {
+			for(File kid : kids) {
+				kid.delete();
+			}
+		}
+		dir.delete();
+	}
+
+	@Test
+	public void editRemovesItsCopyUnlessKept() throws IOException {
+		FileSource remote = memory().createFileSource("/c.txt");
+		write(remote, "one\n");
+		File dir;
+		try (EditSession session = EditSession.open(remote)) {
+			dir = session.getLocalFile().getParentFile();
+			assertTrue(dir.exists());
+		}
+		assertFalse(dir.exists());
+	}
+
+	@Test
+	public void editKeepsTheCopyWhenAsked() throws IOException {
+		FileSource remote = memory().createFileSource("/k.txt");
+		write(remote, "one\n");
+		File local;
+		try (EditSession session = EditSession.open(remote)) {
+			local = session.getLocalFile();
+			Files.write(local.toPath(), "typed by the person\n".getBytes(StandardCharsets.UTF_8));
+			assertEquals(local, session.keepCopy());
+		}
+		try {
+			assertTrue(local.exists());
+			assertEquals("typed by the person\n", new String(Files.readAllBytes(local.toPath()), StandardCharsets.UTF_8));
+			assertEquals("one\n", read(remote));
+		} finally {
+			deleteQuietly(local.getParentFile());
+		}
+	}
+
+	@Test
+	public void editMakesAFileThatDidNotExistWhenTheEditorSavesIt() throws IOException {
+		FileSource remote = memory().createFileSource("/new.txt");
+		assertFalse(remote.exists());
+		try (EditSession session = EditSession.open(remote)) {
+			assertTrue(session.isRemote());
+			// the editor hasn't saved: nothing to copy back
+			assertFalse(session.isChanged());
+			assertFalse(session.isRemoteChanged());
+			// it saves an empty file: that is a change too
+			assertTrue(session.getLocalFile().createNewFile());
+			assertTrue(session.isChanged());
+			session.writeBack();
+		}
+		assertTrue(remote.exists());
+		assertEquals("", read(remote));
+	}
+
+	@Test
+	public void editOfALocalFileThatDoesNotExistIsOpened() throws IOException {
+		FileSource f = local("fresh.txt");
+		try (EditSession session = EditSession.open(f)) {
+			assertFalse(session.isRemote());
+			assertFalse(session.isChanged());
+			Files.write(session.getLocalFile().toPath(), "x".getBytes(StandardCharsets.UTF_8));
+			assertTrue(session.isChanged());
+		}
+		assertEquals("x", read(f));
+	}
+
+	@Test
+	public void editNoticesTheRemoteFileChangingOrGoingAway() throws IOException {
+		MemoryFileSourceFactory memory = memory();
+		FileSource changed = memory.createFileSource("/a.txt");
+		write(changed, "one\n");
+		try (EditSession session = EditSession.open(changed)) {
+			assertFalse(session.isRemoteChanged());
+			write(changed, "one\ntwo, from someone else\n");
+			assertTrue(session.isRemoteChanged());
+		}
+		FileSource gone = memory.createFileSource("/b.txt");
+		write(gone, "one\n");
+		try (EditSession session = EditSession.open(gone)) {
+			assertTrue(gone.delete());
+			assertTrue(session.isRemoteChanged());
+		}
+		FileSource appeared = memory.createFileSource("/c2.txt");
+		try (EditSession session = EditSession.open(appeared)) {
+			write(appeared, "made meanwhile\n");
+			assertTrue(session.isRemoteChanged());
+		}
+	}
+
+	@Test
+	public void editWriteBackRefusesAChangedFileUnlessForced() throws IOException {
+		FileSource remote = memory().createFileSource("/r.txt");
+		write(remote, "one\n");
+		try (EditSession session = EditSession.open(remote)) {
+			Files.write(session.getLocalFile().toPath(), "mine\n".getBytes(StandardCharsets.UTF_8));
+			write(remote, "someone else's, longer\n");
+			assertThrows(EditSession.RemoteChangedException.class, ()->session.writeBack());
+			assertEquals("someone else's, longer\n", read(remote));
+			session.writeBack(true);
+		}
+		assertEquals("mine\n", read(remote));
+	}
+
+	@Test
+	public void editWriteBackLeavesNoTemporaryFileBeside() throws IOException {
+		FileSource dir = memory().createFileSource("/d");
+		assertTrue(dir.mkdirs());
+		FileSource remote = dir.getChild("s.txt");
+		write(remote, "one\n");
+		try (EditSession session = EditSession.open(remote)) {
+			Files.write(session.getLocalFile().toPath(), "two\n".getBytes(StandardCharsets.UTF_8));
+			session.writeBack();
+		}
+		assertEquals("two\n", read(remote));
+		assertEquals(1, dir.listFiles().length);
+	}
+
+	@Test
+	public void editWriteBackIsRefusedWhileAnotherProcessHoldsTheLock() throws IOException {
+		FileSource remote = memory().createFileSource("/l.txt");
+		write(remote, "one\n");
+		try (EditSession session = EditSession.open(remote)) {
+			Files.write(session.getLocalFile().toPath(), "two\n".getBytes(StandardCharsets.UTF_8));
+			FileSourceLock held = remote.tryLock(false);
+			assertNotNull(held);
+			try {
+				assertThrows(EditSession.LockedException.class, ()->session.writeBack());
+			} finally {
+				held.release();
+			}
+			assertEquals("one\n", read(remote));
+			session.writeBack();
+		}
+		assertEquals("two\n", read(remote));
+	}
+
+	@Test
+	public void editRefusesARemoteFileOverTheSizeLimit() throws IOException {
+		FileSource remote = memory().createFileSource("/big.txt");
+		write(remote, "0123456789");
+		String key = "parley.files.viewer.edit.maxBytes";
+		String old = System.getProperty(key);
+		System.setProperty(key, "5");
+		try {
+			IOException e = assertThrows(IOException.class, ()->EditSession.open(remote));
+			assertTrue(e.getMessage().contains("too large"));
+			System.setProperty(key, "10");
+			try (EditSession session = EditSession.open(remote)) {
+				assertTrue(session.isRemote());
+			}
+		} finally {
+			if( old == null ) {
+				System.clearProperty(key);
+			} else {
+				System.setProperty(key, old);
+			}
+		}
 	}
 
 	@Test
