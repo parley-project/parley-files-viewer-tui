@@ -504,13 +504,14 @@ public class TuiBrowser {
 			} else if( !session.isChanged()) {
 				setStatus(file.getName()+" not changed");
 			} else {
-				if( session.isRemoteChanged() && !confirm("Changed elsewhere",
+				boolean changedThere = session.isRemoteChanged();
+				if( changedThere && !confirm("Changed elsewhere",
 						file.getName()+" was changed on "+file.getFileSourceFactory().getTypeId()
 						+" while you edited it.\nReplace it with your version?")) {
 					setStatus("Your edit of "+file.getName()+" was not saved; your edited copy is kept in "+session.keepCopy());
 				} else {
 					try {
-						session.writeBack();
+						session.writeBack(changedThere);
 						setStatus("Saved "+file.getName()+" to "+FileOps.describe(file.getFileSourceFactory()));
 					} catch (IOException ex) {
 						error("Can't save "+file.getName()+"; your edited copy is kept in "+session.keepCopy(), ex);

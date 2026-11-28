@@ -9,6 +9,18 @@
   the pane is sorted by, ▲ (low to high) or ▼ (high to low), and the header line says `reversed`.
   `f sort` is on the key bar (last, so it shows on wide terminals).
 
+### Added (2026-11-28: safer save for edit)
+
+- **`EditSession.writeBack(boolean force)`** of a remote file: locks it (`tryLock(false)`) for the
+  moment of saving, checks it again under the lock and throws `EditSession.RemoteChangedException`
+  if it changed (unless `force`, which the browsers pass after you answer yes to "Replace it?"),
+  `EditSession.LockedException` if another process holds a lock. Where the file system replaces a
+  file in one step (`atomicReplace()`) the copy goes to a hidden file beside it and is renamed over
+  it, with the old permissions, so a failure never leaves a half-written file; otherwise it is
+  written in place.
+- **Size limit** on a remote file copied here to edit: 64 MiB, or `-Dparley.files.viewer.edit.maxBytes`.
+  A local file is edited in place and has no limit.
+
 ### Fixed (2026-11-27: edit keeps what was typed)
 
 - **`edit` no longer loses the edited copy.** When a remote file's edited copy can't be saved (the
