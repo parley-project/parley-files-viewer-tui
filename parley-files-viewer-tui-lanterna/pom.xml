@@ -28,8 +28,6 @@
 		<!-- Written to the jar manifest as Automatic-Module-Name -->
 		<parley.moduleName>us.bringardner.parley.files.viewer.tui.lanterna</parley.moduleName>
 		<parley.tui.mainClass>us.bringardner.parley.files.viewer.tui.lanterna.TuiBrowser</parley.tui.mainClass>
-		<parley.fsh.plugins.dir>${user.home}/.parley/fsh/plugins</parley.fsh.plugins.dir>
-		<parley.fsh.plugins.skipInstall>false</parley.fsh.plugins.skipInstall>
 		<lanterna.version>3.1.3</lanterna.version>
 	</properties>
 
@@ -136,32 +134,11 @@
 					</execution>
 				</executions>
 			</plugin>
+			<!-- mvn package copies the -plugin jar to ~/.parley/fsh/plugins (defined in parley-parent; skip with
+			     -Dparley.fsh.plugins.skipInstall=true) -->
 			<plugin>
-				<!-- After shading: copy the plugin jar to the user's fsh plugin folder (~/.parley/fsh/plugins), under a
-				     stable name (artifactId.jar) so a new version replaces the old one instead of being loaded beside it.
-				     Skip with -Dparley.fsh.plugins.skipInstall=true (CI, release builds), or point it elsewhere with
-				     -Dparley.fsh.plugins.dir=DIR -->
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-antrun-plugin</artifactId>
-				<version>3.1.0</version>
-				<executions>
-					<execution>
-						<id>install-fsh-plugin</id>
-						<phase>package</phase>
-						<goals>
-							<goal>run</goal>
-						</goals>
-						<configuration>
-							<skip>${parley.fsh.plugins.skipInstall}</skip>
-							<target>
-								<mkdir dir="${parley.fsh.plugins.dir}" />
-								<copy file="${project.build.directory}/${project.build.finalName}-plugin.jar"
-									tofile="${parley.fsh.plugins.dir}/${project.artifactId}.jar" overwrite="true" />
-								<echo message="fsh plugin installed: ${parley.fsh.plugins.dir}/${project.artifactId}.jar" />
-							</target>
-						</configuration>
-					</execution>
-				</executions>
 			</plugin>
 		</plugins>
 	</build>
