@@ -50,12 +50,8 @@ java -jar parley-files-viewer-tui-lanterna/target/parley-files-viewer-tui-lanter
 
 fsh has the browser on parley-term built in. For `browse --with lanterna`, copy the Lanterna
 plugin to one of fsh's plugin folders (yours is `~/.parley/fsh/plugins`; `plugins` in fsh lists
-them all):
-
-```bash
-mkdir -p ~/.parley/fsh/plugins
-cp parley-files-viewer-tui-lanterna/target/parley-files-viewer-tui-lanterna-2.0.0-SNAPSHOT-plugin.jar ~/.parley/fsh/plugins/
-```
+them all). `mvn package` in `parley-files-viewer-tui-lanterna` does it: it copies the `-plugin` jar to
+`~/.parley/fsh/plugins/parley-files-viewer-tui-lanterna.jar`. `-Dparley.fsh.plugins.skipInstall=true` turns the copy off (CI, release builds); `-Dparley.fsh.plugins.dir=DIR` copies somewhere else.
 
 The `-plugin` jar has Lanterna in it; fsh has the rest (parley-files, parley-term and this
 module's library). The `-all` jars are for running on their own.

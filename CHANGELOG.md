@@ -9,6 +9,12 @@
   the pane is sorted by, ▲ (low to high) or ▼ (high to low), and the header line says `reversed`.
   `f sort` is on the key bar (last, so it shows on wide terminals).
 
+### Added (2026-11-28: the build installs the Lanterna plugin)
+
+- `mvn package` in `parley-files-viewer-tui-lanterna` copies the `-plugin` jar to
+  `~/.parley/fsh/plugins/parley-files-viewer-tui-lanterna.jar` (the copy step is in parley-parent).
+  `-Dparley.fsh.plugins.skipInstall=true` turns the copy off (CI, release builds); `-Dparley.fsh.plugins.dir=DIR` copies somewhere else.
+
 ### Added (2026-11-28: safer save for edit)
 
 - **`EditSession.writeBack(boolean force)`** of a remote file: locks it (`tryLock(false)`) for the
