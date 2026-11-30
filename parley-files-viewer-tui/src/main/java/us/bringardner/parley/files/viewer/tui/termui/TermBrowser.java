@@ -986,7 +986,7 @@ public class TermBrowser implements Tui.App {
 		form.buttons.add(new Field.Button("Cancel", ()->form.cancel()));
 		form.submit = f->{
 			try {
-				FileSource dir = FileOps.fromLocalFile(new File(FileOps.expandHome(path.value().trim())));
+				FileSource dir = FileOps.local(FileOps.expandHome(path.value().trim()));
 				if( !dir.isDirectory()) {
 					return path.value().trim()+" isn't a folder";
 				}

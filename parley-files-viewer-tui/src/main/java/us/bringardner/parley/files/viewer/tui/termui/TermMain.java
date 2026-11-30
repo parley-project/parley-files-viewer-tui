@@ -57,8 +57,8 @@ public final class TermMain {
 				dirs.add(a);
 			}
 		}
-		FileSource left = FileOps.fromLocalFile(new File(FileOps.expandHome(dirs.size() > 0 ? dirs.get(0) : ".")).getCanonicalFile());
-		FileSource right = dirs.size() > 1 ? FileOps.fromLocalFile(new File(FileOps.expandHome(dirs.get(1))).getCanonicalFile()) : FileOps.localHome();
+		FileSource left = FileOps.local(FileOps.expandHome(dirs.size() > 0 ? dirs.get(0) : ".")).getCanonicalFile();
+		FileSource right = dirs.size() > 1 ? FileOps.local(FileOps.expandHome(dirs.get(1))).getCanonicalFile() : FileOps.localHome();
 		for(FileSource f : new FileSource[] {left, right}) {
 			if( !f.isDirectory()) {
 				System.err.println(f.getAbsolutePath()+" is not a directory");

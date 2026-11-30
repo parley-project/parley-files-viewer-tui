@@ -125,6 +125,14 @@ public final class FileOps {
 		return new File(file.getAbsolutePath());
 	}
 
+	/**
+	 * The FileSource for a path on the local disk, a relative one from the current directory (a path a person typed
+	 * has had its ~ expanded: see expandHome).
+	 */
+	public static FileSource local(String path) throws IOException {
+		return FileSourceFactory.getDefaultFactory().createFileSource(path);
+	}
+
 	/** The FileSource for a local java.io.File. */
 	public static FileSource fromLocalFile(File file) throws IOException {
 		return FileSourceFactory.getDefaultFactory().createFileSource(file.getAbsolutePath());

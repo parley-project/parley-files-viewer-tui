@@ -20,7 +20,7 @@
  */
 package us.bringardner.parley.files.viewer.tui.termui;
 
-import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -31,6 +31,7 @@ import java.util.function.BiConsumer;
 
 import us.bringardner.parley.files.ConnectionSetting;
 import us.bringardner.parley.files.ConnectionSettings;
+import us.bringardner.parley.files.FileSource;
 import us.bringardner.parley.files.FileSourceFactory;
 import us.bringardner.parley.files.viewer.tui.Connections;
 import us.bringardner.parley.files.viewer.tui.FileOps;
@@ -179,11 +180,17 @@ final class ConnectForm {
 	}
 
 	private static Field.Button browse(ConnectionSetting s, FileField field, Dialog.Stack dialogs, Dialog.Form form) {
-		Field.Button b = new Field.Button("Browse...", ()->dialogs.open(new Dialog.Picker(s.label(),
-				startFor(field.value()), true, chosen->{
+		Field.Button b = new Field.Button("Browse...", ()->{
+			try {
+				// (the picker is the terminal library's, which has no file sources: it takes a local file)
+				dialogs.open(new Dialog.Picker(s.label(), FileOps.toLocalFile(startFor(field.value())), true, chosen->{
 					field.setValue(FileOps.abbreviateHome(chosen.getAbsolutePath()));
 					form.setFocus(field);
-				})));
+				}));
+			} catch (IOException e) {
+				// (no picker: what was typed stays)
+			}
+		});
 		b.help = "Choose the file from your folders";
 		return b;
 	}
@@ -208,13 +215,17 @@ final class ConnectForm {
 		@Override
 		public boolean key(Key k) {
 			if( k.is(Key.Code.ENTER)) {
-				File folder = startFor(super.value());
-				if( !folder.isDirectory()) {
-					folder = folder.getParentFile();
+				try {
+					FileSource folder = startFor(super.value());
+					if( !folder.isDirectory()) {
+						folder = folder.getParentFile();
+					}
+					List<String> choices = fileChoices(folder);
+					dialogs.open(new Dialog.Choose("Files in "+FileOps.abbreviateHome(folder.getAbsolutePath()), null,
+							choices, 64, idx->setValue(choices.get(idx)), null));
+				} catch (IOException e) {
+					// (no list of files to choose from: what was typed stays)
 				}
-				List<String> choices = fileChoices(folder);
-				dialogs.open(new Dialog.Choose("Files in "+FileOps.abbreviateHome(folder.getAbsolutePath()), null,
-						choices, 64, idx->setValue(choices.get(idx)), null));
 				return true;
 			}
 			return super.key(k);
@@ -227,14 +238,14 @@ final class ConnectForm {
 	}
 
 	/** The files in folder, by name, leaving out hidden ones, at most 100; ~ for home. */
-	static List<String> fileChoices(File folder) {
+	static List<String> fileChoices(FileSource folder) throws IOException {
 		List<String> ret = new ArrayList<>();
-		File[] files = folder == null ? null : folder.listFiles();
+		FileSource[] files = folder == null ? null : folder.listFiles();
 		if( files == null ) {
 			return ret;
 		}
 		Arrays.sort(files, (a, b)->a.getName().compareToIgnoreCase(b.getName()));
-		for(File f : files) {
+		for(FileSource f : files) {
 			if( f.isFile() && !f.isHidden() && !f.getName().startsWith(".")) {
 				ret.add(FileOps.abbreviateHome(f.getAbsolutePath()));
 				if( ret.size() == 100 ) {
@@ -245,18 +256,20 @@ final class ConnectForm {
 		return ret;
 	}
 
-	static File startFor(String value) {
+	/** Where the list of files starts for what was typed: it, or its folder; else ~/.ssh, else home. */
+	static FileSource startFor(String value) throws IOException {
 		if( value != null && !value.trim().isEmpty()) {
-			File f = new File(FileOps.expandHome(value.trim()));
+			FileSource f = FileOps.local(FileOps.expandHome(value.trim()));
 			if( f.exists()) {
 				return f;
 			}
-			if( f.getParentFile() != null && f.getParentFile().isDirectory()) {
-				return f.getParentFile();
+			FileSource parent = f.getParentFile();
+			if( parent != null && parent.isDirectory()) {
+				return parent;
 			}
 		}
-		File home = new File(System.getProperty("user.home"));
-		File ssh = new File(home, ".ssh");
+		FileSource home = FileOps.localHome();
+		FileSource ssh = home.getChild(".ssh");
 		return ssh.isDirectory() ? ssh : home;
 	}
 }
